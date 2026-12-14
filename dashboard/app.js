@@ -56,7 +56,12 @@
     '<span class="chip"><b>' + A.live_token_records + '</b> already trade (live)</span>' +
     '<span class="chip"><b>' + A.excluded + '</b> set aside, reasoned</span>' +
     '<span class="chip"><b>' + verdicts.farm + '</b> farm &middot; <b>' + verdicts.marginal + '</b> marginal &middot; <b>' + verdicts.skip + '</b> skip</span>' +
-    '</div>';
+    '</div>' +
+    '<div class="strip evidence"><span class="chip ev">Evidence, recomputed every run:</span>' +
+    '<span class="chip">value model held-out median error <b>' + V.model_median_ape_pct.toFixed(1) + '%</b> vs starter formula ' + V.starter_formula_median_ape_pct.toFixed(1) + '% (' + V.peers + ' tokenised peers, ' + V.folds + '-fold)</span>' +
+    '<span class="chip">launch odds split-half <b>AUC ' + V.odds_auc.toFixed(3) + '</b> &middot; Brier ' + V.odds_brier.toFixed(3) + ' vs global-only ' + V.odds_brier_global_only.toFixed(3) + '</span>' +
+    '<span class="chip">terms kept only if held-out error falls: <b>size kept</b>; growth, age, chain breadth dropped</span>' +
+    '<span class="chip">farm verdict = expected value vs all-in season cost (gas + hours at $12 + idle capital), net $/hour on every row</span></div>';
   el('tabs').innerHTML = ['boardwrap|The board', 'detail|Detail', 'livewrap|Live tokens', 'asidewrap|Set aside', 'method|Method &amp; validation'].map(function (t) {
     var p = t.split('|'); return '<a href="#' + p[0] + '">' + p[1] + '</a>';
   }).join('');
@@ -85,6 +90,7 @@
       'tvl-asc': function (a, b) { return a.tvl_usd - b.tvl_usd; },
       'odds-desc': function (a, b) { return b.launch_odds - a.launch_odds; },
       'ev-desc': function (a, b) { return b.expected_value_usd - a.expected_value_usd; },
+      'net-desc': function (a, b) { return b.net_per_hour_usd - a.net_per_hour_usd; },
       'name': function (a, b) { return a.name < b.name ? -1 : 1; }
     };
     rows.sort(by[state.sort] || by.rank);
@@ -96,11 +102,11 @@
       '<label>Chain<select id="f-chain">' + opt('all', state.chain, 'all chains') + chains.map(function (c) { return opt(c, state.chain); }).join('') + '</select></label>' +
       '<label>Verdict<select id="f-verdict">' + opt('all', state.verdict, 'all verdicts') + ['farm', 'marginal', 'skip'].map(function (v) { return opt(v, state.verdict); }).join('') + '</select></label>' +
       '<label class="check"><input type="checkbox" id="f-wl"' + (state.wl ? ' checked' : '') + '> watchlist only</label>' +
-      '<label>Sort<select id="f-sort">' + [['rank', 'rank (implied value, high first)'], ['implied-asc', 'implied value, low first'], ['tvl-desc', 'TVL, high first'], ['tvl-asc', 'TVL, low first'], ['odds-desc', 'launch odds, high first'], ['ev-desc', 'expected value, high first'], ['name', 'name A-Z']].map(function (p) { return opt(p[0], state.sort, p[1]); }).join('') + '</select></label>' +
+      '<label>Sort<select id="f-sort">' + [['rank', 'rank (implied value, high first)'], ['implied-asc', 'implied value, low first'], ['tvl-desc', 'TVL, high first'], ['tvl-asc', 'TVL, low first'], ['odds-desc', 'launch odds, high first'], ['ev-desc', 'expected value, high first'], ['net-desc', 'net $/hour, high first'], ['name', 'name A-Z']].map(function (p) { return opt(p[0], state.sort, p[1]); }).join('') + '</select></label>' +
       '<span class="count">showing ' + rows.length + ' of ' + R.board_size + '</span></div>';
     if (!rows.length) { html += '<p class="empty">No protocol matches these filters. Loosen one and the board fills again.</p>'; }
     else {
-      html += '<table><thead><tr><th class="num">#</th><th>Protocol</th><th>Category</th><th>Chains</th><th class="num">TVL</th><th class="num hideS">7d</th><th class="num">Implied value</th><th class="num hideS">Multiple (peers)</th><th class="num">Launch odds</th><th class="num hideS">Exp. value</th><th class="num hideS">Season cost</th><th>Verdict</th></tr></thead><tbody>';
+      html += '<table><thead><tr><th class="num">#</th><th>Protocol</th><th>Category</th><th>Chains</th><th class="num">TVL</th><th class="num hideS">7d</th><th class="num">Implied value</th><th class="num hideS">Multiple (peers)</th><th class="num">Launch odds</th><th class="num hideS">Exp. value</th><th class="num hideS">Season cost</th><th class="num hideS">Net $/hour</th><th>Verdict</th></tr></thead><tbody>';
       rows.forEach(function (r) {
         html += '<tr data-slug="' + esc(r.slug) + '"><td class="num">' + r.rank + '</td>' +
           '<td><span class="name">' + esc(r.name) + '</span>' + (WL[r.slug] ? ' <span class="star" title="watchlist">&#9733;</span>' : '') + '<br><span class="slug">' + esc(r.slug) + '</span></td>' +
@@ -110,7 +116,7 @@
           '<td class="num"><b>' + money(r.implied_value_usd) + '</b></td>' +
           '<td class="num hideS">' + r.model.category_multiple.toFixed(3) + '&times; (' + r.model.multiple_peers + (r.model.multiple_source === 'category' ? ' peers' : ', global') + ')</td>' +
           '<td class="num">' + oddsPct(r.launch_odds) + '<span class="bar"><i style="width:' + Math.round(r.launch_odds * 100) + '%"></i></span></td>' +
-          '<td class="num hideS">' + money(r.expected_value_usd) + '</td><td class="num hideS">' + money(r.season_cost_usd) + '</td>' +
+          '<td class="num hideS">' + money(r.expected_value_usd) + '</td><td class="num hideS">' + money(r.season_cost_usd) + '</td><td class="num hideS">' + money(r.net_per_hour_usd) + '/h</td>' +
           '<td><span class="pill ' + r.verdict + '">' + r.verdict + '</span></td></tr>';
       });
       html += '</tbody></table>';
@@ -162,6 +168,8 @@
         cell('TVL / 7d change', moneyFull(r.tvl_usd), 'seven-day TVL change ' + (r.change_7d == null ? 'not reported' : (r.change_7d >= 0 ? '+' : '') + r.change_7d.toFixed(2) + '%')) +
         cell('Expected value of a season', moneyFull(r.expected_value_usd), 'odds &times; implied &times; the stated capture share of ' + (R.scenario.capture_share * 100).toFixed(3) + '% for one active wallet') +
         cell('Season cost', moneyFull(r.season_cost_usd), m.season_days + ' days, suggested capital ' + moneyFull(m.suggested_capital_usd) + ', gas ' + gasText(m.gas_usd_per_tx) + ' a transaction on ' + esc(r.chains[0] || 'its main chain')) +
+        cell('Value uncertainty band', money(r.value_band_low_usd) + ' – ' + money(r.value_band_high_usd), 'implied value divided and multiplied by the held-out median miss factor: read the rank as a band, not a point') +
+        cell('Net per farm hour', moneyFull(r.net_per_hour_usd) + '/h', '(expected value − all-in season cost) over ' + r.farm_hours + ' farm hours; the wage bar is $12/h') +
         cell('Verdict', r.verdict, 'farm at 3&times; cost or better, marginal at 1&times;, else skip') +
         '</div>' +
         '<h3>Where the odds come from</h3>' +

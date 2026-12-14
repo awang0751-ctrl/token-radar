@@ -136,6 +136,10 @@ export interface BoardRow {
   verdict: 'farm' | 'marginal' | 'skip';
   season_cost_usd: number;
   expected_value_usd: number;
+  farm_hours: number;
+  net_per_hour_usd: number;
+  value_band_low_usd: number;
+  value_band_high_usd: number;
   model: {
     category_multiple: number;
     multiple_peers: number;
@@ -184,6 +188,7 @@ export interface ValidationReport {
   odds_brier: number;
   odds_brier_global_only: number;
   odds_auc: number;
+  model_median_ratio: number;
 }
 
 /** Why a protocol that records no token is not ranked. */
@@ -536,6 +541,7 @@ export function crossValidate(snapshot: Snapshot): ValidationReport {
   });
   const sizeRows = oofTerms.get('size (TVL exponent)')!;
   const oddsCheck = oddsValidation(snapshot);
+  const medianRatio = Math.round(median(sizeRows.map((r) => Math.max(r.pred / r.p.mcap_usd!, r.p.mcap_usd! / r.pred))) * 100) / 100;
   const full = fitValuation(snapshot.protocols);
   return {
     peers: peers.length,
@@ -548,6 +554,7 @@ export function crossValidate(snapshot: Snapshot): ValidationReport {
     odds_brier: oddsCheck.brier,
     odds_brier_global_only: oddsCheck.brierGlobal,
     odds_auc: oddsCheck.auc,
+    model_median_ratio: medianRatio,
   };
 }
 
@@ -795,6 +802,7 @@ export function farmSteps(p: SnapshotProtocol, ctx: { odds: number; implied: num
 /** The protocols the board ranks, strongest first, with ranks 1..n. */
 export function buildBoard(snapshot: Snapshot): BoardRow[] {
   const fit = fitValuation(snapshot.protocols);
+  const bandFactor = crossValidate(snapshot).model_median_ratio;
   const oddsFit = fitOdds(snapshot.protocols, snapshot.as_of);
   const chosen = snapshot.protocols.filter(isRankable);
   const scored = chosen.map((p) => {
@@ -829,6 +837,10 @@ export function buildBoard(snapshot: Snapshot): BoardRow[] {
     verdict: s.verdict,
     season_cost_usd: Math.round(s.cost.totalUsd),
     expected_value_usd: Math.round(s.expected),
+    farm_hours: Math.round(s.cost.hours * 10) / 10,
+    net_per_hour_usd: Math.round((s.expected - s.cost.totalUsd) / s.cost.hours),
+    value_band_low_usd: Math.round(s.v.implied / bandFactor),
+    value_band_high_usd: Math.round(s.v.implied * bandFactor),
     model: {
       category_multiple: round4(s.v.multiple),
       multiple_peers: s.v.multiplePeers,
